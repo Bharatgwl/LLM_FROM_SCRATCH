@@ -1,4 +1,11 @@
 gpt2
-gpt2_weights
-/__pycache__/**
+gpt2_weights_124M
+gpt2_weights_355M
+*/__pycache__/
 sms_spam_collection
+*.md
+*.docx
+# *.png
+*.pth
+*.pdf
+*.freebuff

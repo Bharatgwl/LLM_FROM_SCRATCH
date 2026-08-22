@@ -10,3 +10,9 @@ sms_spam_collection
 *.pdf
 *.freebuff
 MosaicFormer/
+MosaicFormer/baseline.py
+MosaicFormer/data.py
+MosaicFormer/model.py
+MosaicFormer/train_utils.py
+MosaicFormer/run_experiments.py
+MosaicFormer/train_utils.py

@@ -1,3 +1,8 @@
+"""Datasets and synthetic recall data for MosaicFormer experiments.
+
+Copyright (c) 2026 Bharat Gusaiwal. All rights reserved.
+"""
+
 import torch
 from torch.utils.data import DataLoader, Dataset
 

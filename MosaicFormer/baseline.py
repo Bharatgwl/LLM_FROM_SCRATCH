@@ -1,3 +1,8 @@
+"""GPT baseline used for MosaicFormer comparisons.
+
+Copyright (c) 2026 Bharat Gusaiwal. All rights reserved.
+"""
+
 import torch
 import torch.nn as nn
 
@@ -87,3 +92,69 @@ class GPTModel(nn.Module):
         x = self.transformer_blocks(x)
         x = self.Lnorm(x)
         return self.output_layer(x)
+
+
+def count_parameters(model):
+    return sum(parameter.numel() for parameter in model.parameters())
+
+
+def estimate_gpt_parameter_count(cfg):
+    """Estimate GPTModel parameters without constructing the model."""
+    vocab_size = cfg["vocab_size"]
+    context_length = cfg["context_length"]
+    emb_dim = cfg["emb_dim"]
+    n_layers = cfg["n_layers"]
+    qkv_bias = cfg["qkv_bias"]
+
+    embeddings = (vocab_size + context_length) * emb_dim
+    output_head = vocab_size * emb_dim
+    final_norm = 2 * emb_dim
+
+    qkv = 3 * emb_dim * emb_dim
+    if qkv_bias:
+        qkv += 3 * emb_dim
+    attention_out = emb_dim * emb_dim + emb_dim
+    feedforward = (emb_dim * 4 * emb_dim) + (4 * emb_dim) + (4 * emb_dim * emb_dim) + emb_dim
+    block_norms = 4 * emb_dim
+    block = qkv + attention_out + feedforward + block_norms
+    return embeddings + output_head + final_norm + (n_layers * block)
+
+
+def make_baseline_config(mosaic_cfg, emb_dim=None, n_layers=None):
+    """Build a GPT baseline config from the shared experiment settings."""
+    cfg = mosaic_cfg.copy()
+    cfg["emb_dim"] = emb_dim if emb_dim is not None else cfg["emb_dim"]
+    cfg["n_layers"] = n_layers if n_layers is not None else cfg["n_layers"]
+    if cfg["emb_dim"] % cfg["n_heads"] != 0:
+        raise ValueError("baseline emb_dim must be divisible by n_heads")
+    return cfg
+
+
+def find_parameter_matched_baseline_config(mosaic_cfg, target_params, max_emb_dim=512):
+    """Find a GPT config with parameter count close to a MosaicFormer model.
+
+    This keeps context length, number of heads, and optimizer-facing settings
+    fixed, then searches embedding sizes that remain divisible by n_heads.
+    """
+    n_heads = mosaic_cfg["n_heads"]
+    start_dim = max(n_heads, mosaic_cfg["emb_dim"] // 2)
+    candidates = []
+
+    for emb_dim in range(start_dim, max_emb_dim + 1):
+        if emb_dim % n_heads != 0:
+            continue
+        cfg = make_baseline_config(mosaic_cfg, emb_dim=emb_dim)
+        params = estimate_gpt_parameter_count(cfg)
+        gap = abs(params - target_params)
+        candidates.append((gap, params, cfg))
+
+    if not candidates:
+        raise ValueError("No valid parameter-matched baseline candidates found")
+
+    _, estimated_params, cfg = min(candidates, key=lambda item: item[0])
+    params = count_parameters(GPTModel(cfg))
+    cfg["matched_to_params"] = target_params
+    cfg["matched_param_count"] = params
+    cfg["matched_param_count_estimate"] = estimated_params
+    cfg["matched_param_gap_ratio"] = abs(params - target_params) / target_params
+    return cfg

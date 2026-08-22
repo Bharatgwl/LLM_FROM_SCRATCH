@@ -1,3 +1,8 @@
+"""Training, evaluation, generation, and recall utilities for MosaicFormer.
+
+Copyright (c) 2026 Bharat Gusaiwal. All rights reserved.
+"""
+
 import math
 import time
 
@@ -159,4 +164,48 @@ def train_needle_recall_task(model, input_ids, targets, device, num_epochs=20, b
             total_loss += loss.item()
         print(f"Recall epoch {epoch + 1}: loss {total_loss / len(dataloader):.4f}")
 
-    return evaluate_needle_recall(model, input_ids, targets, device)
+    accuracy = evaluate_needle_recall(model, input_ids, targets, device)
+    print(f"Final recall accuracy: {accuracy:.4f}")
+    return accuracy
+
+
+def run_needle_recall_comparison(
+    baseline_model,
+    mosaic_model,
+    input_ids,
+    targets,
+    device,
+    num_epochs=20,
+    batch_size=32,
+    learning_rate=3e-4,
+):
+    """Train two models on the same recall data and return their accuracies."""
+    print("\n========== Needle recall: baseline GPT ==========")
+    baseline_accuracy = train_needle_recall_task(
+        baseline_model,
+        input_ids,
+        targets,
+        device,
+        num_epochs=num_epochs,
+        batch_size=batch_size,
+        learning_rate=learning_rate,
+    )
+
+    print("\n========== Needle recall: MosaicFormer ==========")
+    mosaic_accuracy = train_needle_recall_task(
+        mosaic_model,
+        input_ids,
+        targets,
+        device,
+        num_epochs=num_epochs,
+        batch_size=batch_size,
+        learning_rate=learning_rate,
+    )
+
+    print("\nRecall comparison")
+    print(f"Baseline GPT accuracy: {baseline_accuracy:.4f}")
+    print(f"MosaicFormer accuracy: {mosaic_accuracy:.4f}")
+    return {
+        "baseline_accuracy": baseline_accuracy,
+        "mosaic_accuracy": mosaic_accuracy,
+    }

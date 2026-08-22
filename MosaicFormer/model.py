@@ -1,3 +1,8 @@
+"""MosaicFormer model architecture.
+
+Copyright (c) 2026 Bharat Gusaiwal. All rights reserved.
+"""
+
 import math
 
 import torch
@@ -155,18 +160,22 @@ class MosaicTransformerBlock(nn.Module):
     """Local attention + optional memory retrieval + feedforward network."""
     def __init__(self, cfg):
         super().__init__()
+        self.use_memory = cfg.get("use_memory", True)
+        self.use_gate = cfg.get("use_gate", True)
+
         self.local_attention = LocalCausalAttention(cfg)
-        self.memory_cross_attention = MemoryCrossAttention(cfg)
-        self.memory_compressor = MemoryCompressor(cfg)
-        self.gated_fusion = GatedFusion(cfg)
+        if self.use_memory:
+            self.memory_cross_attention = MemoryCrossAttention(cfg)
+            self.memory_compressor = MemoryCompressor(cfg)
+            if self.use_gate:
+                self.gated_fusion = GatedFusion(cfg)
         self.feedforward = Feedforward(cfg)
 
         self.norm1 = LayerNorm(cfg["emb_dim"])
-        self.norm2 = LayerNorm(cfg["emb_dim"])
+        if self.use_memory:
+            self.norm2 = LayerNorm(cfg["emb_dim"])
         self.norm3 = LayerNorm(cfg["emb_dim"])
         self.dropout = nn.Dropout(cfg["dropout"])
-        self.use_memory = cfg.get("use_memory", True)
-        self.use_gate = cfg.get("use_gate", True)
 
     def forward(self, x, memory=None):
         local_context = self.local_attention(self.norm1(x))
@@ -183,7 +192,7 @@ class MosaicTransformerBlock(nn.Module):
         x = x + self.dropout(attention_output)
         x = x + self.dropout(self.feedforward(self.norm3(x)))
 
-        new_memory = self.memory_compressor(x)
+        new_memory = self.memory_compressor(x) if self.use_memory else None
         return x, new_memory
 
 
@@ -231,7 +240,8 @@ class MosaicFormerModel(nn.Module):
                 recent_memories = memory_banks[layer_index][-max_memory_chunks:]
                 memory = torch.cat(recent_memories, dim=1) if recent_memories else None
                 x, new_memory = block(x, memory)
-                memory_banks[layer_index].append(new_memory)
+                if new_memory is not None:
+                    memory_banks[layer_index].append(new_memory)
             output_chunks.append(x)
 
         x = torch.cat(output_chunks, dim=1)
@@ -239,7 +249,74 @@ class MosaicFormerModel(nn.Module):
         return self.output_layer(x)
 
 
-def make_mosaic_config(vocab_size, use_memory=True, use_gate=True):
+def make_mosaic_config(vocab_size, use_memory=True, use_gate=True, size="small"):
+    """Build a MosaicFormer config.
+
+    The default is the small 4GB-GPU friendly setup used in the notebooks.
+    Use size="gpt2" only when you intentionally want a much larger model.
+    """
+    if size == "small":
+        return {
+            "vocab_size": vocab_size,
+            "context_length": 256,
+            "emb_dim": 128,
+            "n_heads": 4,
+            "n_layers": 4,
+            "dropout": 0.1,
+            "qkv_bias": False,
+            "chunk_size": 64,
+            "window_size": 64,
+            "num_memory_tokens": 8,
+            "max_memory_chunks": 4,
+            "use_memory": use_memory,
+            "use_gate": use_gate,
+        }
+
+    if size == "gpt2":
+        return {
+            "vocab_size": vocab_size,
+            "context_length": 1024,
+            "emb_dim": 768,
+            "n_heads": 12,
+            "n_layers": 12,
+            "dropout": 0.1,
+            "qkv_bias": False,
+            "chunk_size": 128,
+            "window_size": 128,
+            "num_memory_tokens": 16,
+            "max_memory_chunks": 8,
+            "use_memory": use_memory,
+            "use_gate": use_gate,
+        }
+
+    raise ValueError("size must be either 'small' or 'gpt2'")
+
+
+def override_config(cfg, **updates):
+    """Return a copy of cfg with updates, and check the chunking invariants."""
+    new_cfg = cfg.copy()
+    new_cfg.update(updates)
+    if new_cfg["emb_dim"] % new_cfg["n_heads"] != 0:
+        raise ValueError("emb_dim must be divisible by n_heads")
+    if new_cfg["context_length"] % new_cfg["chunk_size"] != 0:
+        raise ValueError("context_length must be divisible by chunk_size")
+    if new_cfg["window_size"] > new_cfg["chunk_size"]:
+        raise ValueError("window_size should be <= chunk_size for clear local-only ablations")
+    return new_cfg
+
+
+def make_gpt2_like_mosaic_config(vocab_size, use_memory=True, use_gate=True):
+    """Compatibility helper for old notebooks that expected the 1024/768 config."""
+    return make_mosaic_config(
+        vocab_size,
+        use_memory=use_memory,
+        use_gate=use_gate,
+        size="gpt2",
+    )
+
+
+def _old_large_config_reference(vocab_size, use_memory=True, use_gate=True):
+    """Kept only as a readable reference while studying older notebook outputs."""
     return {
         "vocab_size": vocab_size,
         "context_length": 1024,
@@ -255,18 +332,3 @@ def make_mosaic_config(vocab_size, use_memory=True, use_gate=True):
         "use_memory": use_memory,
         "use_gate": use_gate,
     }
-    # return {
-    #     "vocab_size": vocab_size,
-    #     "context_length": 256,
-    #     "emb_dim": 128,
-    #     "n_heads": 4,
-    #     "n_layers": 4,
-    #     "dropout": 0.1,
-    #     "qkv_bias": False,
-    #     "chunk_size": 64,
-    #     "window_size": 64,
-    #     "num_memory_tokens": 8,
-    #     "max_memory_chunks": 4,
-    #     "use_memory": use_memory,
-    #     "use_gate": use_gate,
-    # }

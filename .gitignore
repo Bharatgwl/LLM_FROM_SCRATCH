@@ -9,3 +9,4 @@ sms_spam_collection
 *.pth
 *.pdf
 *.freebuff
+MosaicFormer

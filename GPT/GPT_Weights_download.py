@@ -5,6 +5,7 @@ import numpy as np
 import tensorflow as tf
 from tqdm import tqdm
 
+
 def download_and_load_gpt2(model_size, models_dir):
     # Validate model size
     allowed_sizes = ("124M", "355M", "774M", "1558M")
@@ -15,9 +16,13 @@ def download_and_load_gpt2(model_size, models_dir):
     model_dir = os.path.join(models_dir, model_size)
     base_url = "https://openaipublic.blob.core.windows.net/gpt-2/models"
     filenames = [
-        "checkpoint", "encoder.json", "hparams.json",
-        "model.ckpt.data-00000-of-00001", "model.ckpt.index",
-        "model.ckpt.meta", "vocab.bpe"
+        "checkpoint",
+        "encoder.json",
+        "hparams.json",
+        "model.ckpt.data-00000-of-00001",
+        "model.ckpt.index",
+        "model.ckpt.meta",
+        "vocab.bpe",
     ]
 
     # Download files
@@ -35,6 +40,7 @@ def download_and_load_gpt2(model_size, models_dir):
     params = load_gpt2_params_from_tf_ckpt(tf_ckpt_path, settings)
 
     return settings, params
+
 
 def download_file(url, destination):
     try:
@@ -56,7 +62,9 @@ def download_file(url, destination):
 
         # Initialize the progress bar with total file size
         progress_bar_description = url.split("/")[-1]  # Extract filename from URL
-        with tqdm(total=file_size, unit="iB", unit_scale=True, desc=progress_bar_description) as progress_bar:
+        with tqdm(
+            total=file_size, unit="iB", unit_scale=True, desc=progress_bar_description
+        ) as progress_bar:
             # Open the destination file in binary write mode
             with open(destination, "wb") as file:
                 # Iterate over the file data in chunks
@@ -67,6 +75,7 @@ def download_file(url, destination):
     except requests.exceptions.RequestException as e:
         print(f"Error downloading the file: {e}")
         print(f"Please check the URL: {url}")
+
 
 def load_gpt2_params_from_tf_ckpt(ckpt_path, settings):
     # Initialize parameters dictionary with empty blocks for each layer
